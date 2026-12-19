@@ -1,0 +1,68 @@
+name: Test formula
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generator:
+    runs-on: ubuntu-latest
+    outputs:
+      has_formula: ${{ steps.check.outputs.has_formula }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test formula generator
+        run: python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
+      - name: Check whether Formula/trajprune.rb exists
+        id: check
+        run: |
+          if [[ -f Formula/trajprune.rb ]]; then
+            echo "has_formula=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_formula=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: generator
+    if: needs.generator.outputs.has_formula == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_ASK: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Add Homebrew to PATH
+        if: runner.os == 'Linux'
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      - name: Register local tap
+        run: |
+          brew tap --custom-remote rshu/trajprune "$GITHUB_WORKSPACE"
+          if brew help trust >/dev/null 2>&1; then
+            brew trust --formula rshu/trajprune/trajprune
+          fi
+      - name: Style
+        run: brew style Formula/trajprune.rb
+      - name: Install
+        run: brew install --build-from-source trajprune
+      - name: Functional tests
+        run: brew test trajprune
+      - name: Audit
+        run: brew audit --strict --online trajprune

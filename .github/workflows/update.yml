@@ -1,0 +1,57 @@
+name: Update formula
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published GitHub Release version (for example 0.3.0)
+        required: true
+        type: string
+      revision:
+        description: Optional formula revision (default 0)
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Generate Formula/trajprune.rb from GitHub Release
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          FORMULA_REVISION: ${{ inputs.revision }}
+        run: |
+          python3 .github/scripts/update_formula.py \
+            --version "$RELEASE_VERSION" \
+            --revision "$FORMULA_REVISION"
+
+      - name: Prepare and test release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if git diff --quiet -- Formula/trajprune.rb && [[ -z "$(git ls-files --others --exclude-standard Formula/trajprune.rb)" ]]; then
+            echo "Formula is already current."
+            exit 0
+          fi
+          ver="${RELEASE_VERSION#v}"
+          branch="release/trajprune-$ver"
+          git switch -C "$branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Formula/trajprune.rb
+          git commit -m "trajprune $ver"
+          git push --force-with-lease origin "$branch"
+          gh workflow run test.yml --ref "$branch"
+          printf 'Prepared release branch: %s/tree/%s\n\nReview the branch and passing Test formula run, then merge it into main.\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$branch" >> "$GITHUB_STEP_SUMMARY"
