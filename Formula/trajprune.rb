@@ -4,8 +4,8 @@
 class Trajprune < Formula
   desc "Inspect, filter, and safely prune coding-agent sessions"
   homepage "https://github.com/rshu/TrajPrune"
-  url "https://github.com/rshu/TrajPrune/releases/download/v0.3.0/trajprune-v0.3.0.tar.gz"
-  sha256 "08d2614bf2db8a97689e2175aa57ff2733b4984b61445047e67d676b5d5372e0"
+  url "https://github.com/rshu/TrajPrune/releases/download/v0.4.0/trajprune-v0.4.0.tar.gz"
+  sha256 "e10f94c1af723193d97cf74f5e152c7b1e38e9adc6307149e776bbd844c3ed47"
   license "MIT"
 
   depends_on "node"
